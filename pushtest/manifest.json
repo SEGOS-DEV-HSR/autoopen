@@ -1,0 +1,13 @@
+{
+  "name": "ALO 알림 시험",
+  "short_name": "ALO 알림",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FBF3EC",
+  "theme_color": "#C55A11",
+  "icons": [
+    { "src": "../icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "../apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

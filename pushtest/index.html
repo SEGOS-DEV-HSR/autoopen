@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ALO 알림 시험</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ALO 알림">
+<meta name="theme-color" content="#C55A11">
+<style>
+:root{--bg:#FBF3EC;--fg:#3a2a1c;--acc:#C55A11;--line:#e6d6c6;--card:#fff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;padding:24px 16px 48px;word-break:keep-all;line-height:1.6}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:#8a6a4a;font-size:14px;margin-bottom:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.card h2{font-size:16px;margin:0 0 8px}
+button{width:100%;font:inherit;font-weight:700;font-size:16px;padding:14px;border:0;border-radius:12px;background:var(--acc);color:#fff;margin-top:8px}
+button.sec{background:#fff;color:var(--acc);border:1.5px solid var(--acc)}
+button:disabled{opacity:.4}
+textarea{width:100%;height:120px;font:12px/1.4 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:10px;padding:10px;resize:none;background:#fffaf5}
+#st{font-weight:700}
+.ok{color:#2e7d32}.bad{color:#c62828}
+ol{padding-left:20px;margin:6px 0}
+</style>
+</head><body>
+<h1>알림 시험</h1>
+<div class="sub">보드에서 이 폰으로 알림이 오는지 확인합니다</div>
+
+<div class="card" id="homeCard">
+  <h2>1. 홈 화면에 추가</h2>
+  <ol>
+    <li>사파리 아래쪽 공유 버튼을 누릅니다</li>
+    <li>"홈 화면에 추가"를 누릅니다</li>
+    <li>홈 화면의 "ALO 알림" 아이콘으로 다시 엽니다</li>
+  </ol>
+  <div id="modeTxt"></div>
+</div>
+
+<div class="card">
+  <h2>2. 알림 허용</h2>
+  <div>상태: <span id="st">확인 중</span></div>
+  <button id="btnSub">알림 받기</button>
+  <button id="btnLocal" class="sec">이 폰에서 시험 알림 띄우기</button>
+</div>
+
+<div class="card">
+  <h2>3. 보드에 등록</h2>
+  <div>아래 글을 보드 시리얼 모니터에 붙여 넣고 Enter를 누릅니다.</div>
+  <textarea id="out" readonly placeholder="알림 받기를 누르면 여기에 나옵니다"></textarea>
+  <button id="btnShare" class="sec" disabled>공유하기 (카카오톡 나와의 채팅 등)</button>
+  <button id="btnCopy" class="sec" disabled>복사</button>
+</div>
+
+<script>
+// 보드 시험 스케치(테스트/PushTest)에 들어 있는 비밀키와 짝인 공개키
+const VAPID_PUBLIC = 'BOQ7aDoAPK3PkGc7bZrVwHh4wfpxUYd9Wk8PtgIPnjTTHiXoh6TVvs10AuL3VI3A35e-UI6k28hSTzXBq2btl4I';
+const $ = id => document.getElementById(id);
+const b64uToBytes = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); s += '='.repeat((4 - s.length % 4) % 4); return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+const bytesToB64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+let reg = null;
+
+function setSt(t, cls) { $('st').textContent = t; $('st').className = cls || ''; }
+function showSub(sub) {
+  const j = sub.toJSON();
+  $('out').value = 'SUB:' + j.endpoint + '|' + j.keys.p256dh + '|' + j.keys.auth;
+  $('btnShare').disabled = !navigator.share; $('btnCopy').disabled = false;
+}
+
+async function init() {
+  $('modeTxt').innerHTML = standalone ? '<span class="ok">홈 화면 앱으로 열렸습니다</span>'
+    : (iOS ? '<span class="bad">지금은 사파리로 열려 있습니다. 위 순서대로 홈 화면에 추가해 주세요</span>' : '안드로이드나 PC는 이 화면에서 바로 됩니다');
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) { setSt(iOS && !standalone ? '홈 화면 앱으로 열어야 합니다' : '이 브라우저는 웹 푸시를 지원하지 않습니다', 'bad'); $('btnSub').disabled = true; return; }
+  reg = await navigator.serviceWorker.register('sw.js');
+  await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription();
+  if (sub) { setSt('알림 받는 중', 'ok'); showSub(sub); }
+  else setSt(Notification.permission === 'denied' ? '알림이 거부되어 있습니다. 설정 > 알림에서 허용해 주세요' : '아직 등록 안 됨', Notification.permission === 'denied' ? 'bad' : '');
+}
+
+$('btnSub').onclick = async () => {
+  try {
+    const p = await Notification.requestPermission();
+    if (p !== 'granted') { setSt('알림이 허용되지 않았습니다', 'bad'); return; }
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(VAPID_PUBLIC) });
+    setSt('알림 받는 중', 'ok'); showSub(sub);
+  } catch (e) { setSt('실패: ' + e.message, 'bad'); }
+};
+$('btnLocal').onclick = async () => {
+  if (Notification.permission !== 'granted') { setSt('먼저 알림 받기를 눌러 주세요', 'bad'); return; }
+  reg.showNotification('AUTO LOCK & OPEN', { body: '이 폰에서 띄운 시험 알림입니다', icon: '../apple-touch-icon.png' });
+};
+$('btnShare').onclick = () => navigator.share({ text: $('out').value }).catch(() => {});
+$('btnCopy').onclick = async () => { try { await navigator.clipboard.writeText($('out').value); $('btnCopy').textContent = '복사됨'; } catch (_) { $('out').select(); document.execCommand('copy'); $('btnCopy').textContent = '복사됨'; } };
+init().catch(e => setSt('오류: ' + e.message, 'bad'));
+</script>
+</body></html>
