@@ -3,7 +3,7 @@
   "short_name": "ALO",
   "description": "서랍 잠금 원격 제어",
   "start_url": "./",
-  "display": "browser",
+  "display": "standalone",
   "background_color": "#FBF3EC",
   "theme_color": "#C55A11",
   "icons": [
