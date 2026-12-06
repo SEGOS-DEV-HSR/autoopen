@@ -95,6 +95,12 @@ input[type=text],input[type=password]{width:100%;padding:10px;border:1px solid v
 .btn-sm{padding:6px 10px;font-size:.78rem}
 .log{font-size:.8rem;line-height:1.7}
 .log .deny{color:var(--danger)}
+.log .warn{color:#B9770E;font-weight:700}
+#sensBar{background:#FDEDEC;border:1.5px solid var(--danger);color:var(--danger);border-radius:10px;padding:8px 10px;margin-bottom:8px;font-weight:700;font-size:.85rem;text-align:center;word-break:keep-all}
+.drawer-btn.open{border-color:#B9770E;background:#FEF5E7}
+.sens-row{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:.85rem;flex-wrap:wrap}
+.sens-row .rd{margin-left:auto;font-weight:700}
+.sens-row select,.sens-row input[type=time]{width:auto;margin:0}
 #qrBox{display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px 0}
 #qrBox img,#qrBox canvas{border:8px solid #fff;border-radius:8px}
 .linkbox{word-break:break-all;font-size:.72rem;color:var(--secondary);background:var(--highlight);padding:8px;border-radius:8px}
@@ -180,7 +186,7 @@ input[type=text],input[type=password]{width:100%;padding:10px;border:1px solid v
 
 <div id="pDrawer">
 <div class="card"><div class="card-title">서랍 제어</div>
-<div class="drawer-grid" id="grid"></div></div>
+<div id="sensBar" class="hidden"></div><div class="drawer-grid" id="grid"></div></div>
 <div class="card" id="presetCard"><div class="card-title">세팅</div><div id="presetList" class="preset"></div><p class="note" id="presetNote"></p></div>
 <button class="btn btn-ghost" style="width:100%;margin:0 0 12px" onclick="startTutorial(true)">사용법 다시 보기</button>
 <div class="card" id="homeCard"><div class="card-title">홈 화면 앱으로 쓰기</div>
@@ -216,11 +222,21 @@ input[type=text],input[type=password]{width:100%;padding:10px;border:1px solid v
 <p class="note">금고형 칸은 열 때마다 PIN을 묻고, 5회 틀리면 10분 잠깁니다. 세팅(여러 칸 동시)과 보드 옆 웹·BLE로는 열 수 없습니다.</p></div>
 
 <div class="card"><div class="card-title">폰 알림</div>
-<p class="note">금고형 칸이 열리거나 PIN 5회 실패로 잠기면 이 폰 잠금 화면에 알림이 뜹니다. 앱 설치는 필요 없습니다.</p>
+<p class="note">서랍을 오래 열어 두거나, 퇴근 점검 때 열린 칸이 있거나, 개방 신호 없이 열리면 이 폰 잠금 화면에 알림이 뜹니다. 금고형 칸 열림과 PIN 5회 실패도 알립니다. 앱 설치는 필요 없습니다.</p>
 <div id="pushSt" style="font-size:.85rem;margin:8px 0">확인 중</div>
 <button class="btn btn-primary" id="pushOnBtn" style="width:100%" onclick="pushOn()">알림 받기</button>
 <div class="row hidden" id="pushOffBtns"><button class="btn btn-primary" style="flex:1" onclick="send({ op: 'pushtest' })">시험 알림</button><button class="btn btn-ghost" style="flex:1" onclick="pushOff()">이 폰 끄기</button></div>
 <p class="note" id="pushCount"></p></div>
+
+<div class="card"><div class="card-title">서랍 센서 · 알림</div>
+<div id="sensRows"></div>
+<div class="sens-row">방치 알림 <select id="sLeave"><option value="0">끔</option><option value="1">1분</option><option value="5">5분</option><option value="10">10분</option><option value="15">15분</option><option value="30">30분</option><option value="60">60분</option></select></div>
+<div class="sens-row"><label><input type="checkbox" id="sDay">퇴근 점검</label><input type="time" id="sDhm"><label><input type="checkbox" id="sWeekend">주말도</label></div>
+<div class="sens-row"><label><input type="checkbox" id="sUn">개방 신호 없이 열리면 알림</label></div>
+<div class="sens-row"><label><input type="checkbox" id="sCl">방치 뒤 닫히면 알림</label></div>
+<div class="sens-row"><label><input type="checkbox" id="sInv">센서 값 반대로</label></div>
+<button class="btn btn-primary" style="width:100%" onclick="saveSens()">센서 설정 저장</button>
+<p class="note">센서를 단 칸만 "감시"를 켜세요. 오른쪽 글자는 지금 센서가 읽은 값입니다. 서랍을 닫았는데 "열림"으로 나오면 "센서 값 반대로"를 켭니다. 방치 알림은 같은 간격으로 최대 6번 반복합니다.</p></div>
 
 <div class="card hidden" id="ntfyCard"><div class="card-title">알림 (ntfy)</div><!-- 10/27 보류: ntfy 앱 설치가 필요해 당분간 숨김. 펌웨어·명령은 그대로 살아 있음. 다시 켜려면 hidden 제거 -->
 <p class="note">금고형 칸이 열리거나 PIN 5회 실패로 잠기면 관리자 폰에 알림을 보냅니다. 폰에 <b>ntfy</b> 앱(무료)을 설치하고 아래 토픽을 구독하세요. 토픽은 남이 추측 못 하게 길게(예: segos-autoopen-7k2p).</p>
@@ -448,8 +464,8 @@ async function start() {
 function saveNtfy() { send({ op: 'setntfy', topic: ($('ntfyTopic').value || '').trim() }); }
 function onState(s) {
   if ($('ntfyTopic') && document.activeElement !== $('ntfyTopic')) $('ntfyTopic').value = s.ntfy || '';
-  state = s;
-  renderGrid(); renderPresets(); renderModes(); renderPush();
+  state = s; stateAt = Date.now();
+  renderGrid(); renderPresets(); renderModes(); renderPush(); renderSens();
   if (s.busy) $('connTxt').textContent = '작동 중'; else if (client && client.connected && gotPong) $('connTxt').textContent = '연결됨';
 }
 
@@ -460,7 +476,9 @@ function onEvt(e) {
   if (e.ev === 'deny') { if (mine) showMsg(DENY_MSG[e.r] || ('거절: ' + e.r), 'bad'); return; }
   if (e.ev === 'open') { animOpen([e.d - 1]); if (mine) showMsg('서랍 ' + e.d + ' 개방 신호 전송됨', 'good'); else showMsg(e.by + ' 님이 서랍 ' + e.d + ' 사용 중', ''); return; }
   if (e.ev === 'preset') { animOpen((presetList()[e.i] || '').split('').map(c => +c - 1)); if (mine) showMsg('세팅 ' + (e.i + 1) + ' 개방', 'good'); else showMsg(e.by + ' 님이 세팅 ' + (e.i + 1) + ' 사용 중', ''); return; }
+  if (e.ev === 'sens') { showMsg(e.msg, e.k === 'closed' ? 'good' : 'bad'); return; }   // 서랍 센서 알림 (모두에게)
   if (!mine) return;
+  if (e.ev === 'setsens') { sensDirty = false; showMsg('센서 설정 저장됨', 'good'); return; }
   if (e.ev === 'pong') { gotPong = true; clearInterval(pingTimer); if (client.connected) $('connTxt').textContent = '연결됨'; me = { admin: e.admin === 1, perm: e.perm, name: e.name }; $('who').textContent = e.name + (me.admin ? ' (관리자)' : ''); $('tabAdmin').classList.toggle('hidden', !me.admin); renderGrid(); renderWho(); if (me.admin) { send({ op: 'users' }); pushSync(); } maybeTutorial(); return; }
   if (e.ev === 'users') { renderUsers(e.list || []); renderInvites(); const ids = new Set((e.list || []).map(u => u.uid)); loadInvites().forEach(inv => { if (!ids.has(inv.uid)) dropInvite(inv.uid); }); return; }
   if (e.ev === 'log') { renderLog(e.list || []); return; }
@@ -524,13 +542,58 @@ async function pushSync() {
 }
 
 // ── 서랍 탭 ──
+// ── 서랍 센서 (펌웨어 v1.3.0) ── state.dopen = 열린 칸 비트, state.dage = 칸별 열린 초(상태를 받은 시점), state.sens = 설정
+let stateAt = Date.now(), sensDirty = false;
+function sensWatched(d) { return !!(state.sens && ((state.sens.mask >> (d - 1)) & 1)); }
+function sensOpen(d) { return sensWatched(d) && ((state.dopen >> (d - 1)) & 1); }
+function openMin(d) { const a = (state.dage || [])[d - 1] || 0; return Math.floor((a + (Date.now() - stateAt) / 1000) / 60); }
+function renderSensBar() {
+  const late = []; for (let d = 1; d <= N; d++) if (sensOpen(d) && state.sens.leave > 0 && openMin(d) >= state.sens.leave) late.push(d);
+  $('sensBar').classList.toggle('hidden', !late.length);
+  if (late.length) $('sensBar').textContent = '서랍 ' + late.join('·') + (String(late[late.length - 1]) === '2' ? '가' : '이') + (late.length > 1 ? ' 오래 열려 있습니다' : ' ' + openMin(late[0]) + '분째 열려 있습니다') + ' — 닫아 주세요';
+}
+setInterval(() => { if (state.dopen) { renderGrid(); } }, 30000);   // 열린 시간 표시를 30초마다 갱신
+function renderSens() {
+  const s = state.sens, box = $('sensRows'); if (!box) return;
+  if (!s) { box.innerHTML = '<p class="note">보드 펌웨어를 v1.3.0 이상으로 올리면 쓸 수 있습니다.</p>'; return; }
+  if (!box.querySelector('.sm')) {
+    box.innerHTML = '';
+    for (let d = 1; d <= N; d++) { const row = document.createElement('div'); row.className = 'sens-row'; row.innerHTML = '<label><input type="checkbox" class="sm" value="' + (1 << (d - 1)) + '">서랍 ' + d + ' 감시</label><span class="rd" id="sRd' + d + '"></span>'; box.appendChild(row); }
+    box.querySelectorAll('input').forEach(c => c.onchange = () => { sensDirty = true; });
+    ['sLeave', 'sDay', 'sDhm', 'sWeekend', 'sUn', 'sCl', 'sInv'].forEach(id => $(id).addEventListener('change', () => { sensDirty = true; }));
+  }
+  for (let d = 1; d <= N; d++) { const o = (state.dopen >> (d - 1)) & 1; const el = $('sRd' + d); el.textContent = o ? '열림' : '닫힘'; el.style.color = o ? 'var(--danger)' : 'var(--ok)'; }
+  if (sensDirty) return;                                     // 고치는 중이면 덮어쓰지 않음
+  box.querySelectorAll('.sm').forEach(c => { c.checked = !!(s.mask & +c.value); });
+  const lv = $('sLeave'); if (![...lv.options].some(o => +o.value === s.leave)) { const o = document.createElement('option'); o.value = s.leave; o.textContent = s.leave + '분'; lv.appendChild(o); } lv.value = s.leave;
+  $('sDay').checked = !!s.day; $('sDhm').value = String(Math.floor(s.dhm / 60)).padStart(2, '0') + ':' + String(s.dhm % 60).padStart(2, '0');
+  $('sWeekend').checked = (s.days & 0x41) === 0x41; $('sUn').checked = !!s.un; $('sCl').checked = !!s.cl; $('sInv').checked = !!s.inv;
+}
+function saveSens() {
+  let mask = 0; $('sensRows').querySelectorAll('.sm').forEach(c => { if (c.checked) mask |= +c.value; });
+  const hm = ($('sDhm').value || '18:30').split(':');
+  send({ op: 'setsens', mask: mask, leave: +$('sLeave').value, day: $('sDay').checked ? 1 : 0, dhm: (+hm[0]) * 60 + (+hm[1] || 0), days: $('sWeekend').checked ? 127 : 62, un: $('sUn').checked ? 1 : 0, cl: $('sCl').checked ? 1 : 0, inv: $('sInv').checked ? 1 : 0 });
+}
+function logWhat(l) {
+  const r = String(l.r || '');
+  if (r === 'ok') return { txt: '열림', cls: '' };
+  if (r.startsWith('deny')) return { txt: '거절(' + (DENY_MSG[r.slice(5)] || r.slice(5)) + ')', cls: 'deny' };
+  if (r === 'unauth') return { txt: '개방 신호 없이 열림', cls: 'deny' };
+  if (r === 'leave') return { txt: '오래 열려 있음 (알림)', cls: 'warn' };
+  if (r === 'closed') return { txt: '닫힘 (알림 뒤)', cls: '' };
+  if (r.startsWith('day:')) return { txt: '퇴근 점검: 서랍 ' + r.slice(4) + ' 열림', cls: 'warn' };
+  if (r.startsWith('preset')) return { txt: '세팅 ' + r.slice(6) + ' 실행', cls: '' };
+  return { txt: ({ setsens: '센서 설정 변경', setpresets: '세팅 변경', pin_on: '금고형 켬', pin_off: '금고형 끔', ntfy_on: '알림 토픽 켬', ntfy_off: '알림 토픽 끔' }[r] || r), cls: '' };
+}
+
 function renderGrid() {
   const g = $('grid'); g.innerHTML = '';
+  renderSensBar();
   for (let d = 1; d <= N; d++) {
     const b = document.createElement('button');
-    const pin = (state.pinmask >> (d - 1)) & 1, allowed = (me.perm >> (d - 1)) & 1;
-    b.className = 'drawer-btn' + (pin ? ' pin' : '');
-    const label = !gotPong ? '보드 확인 중' : (!allowed ? '권한 없음' : (pin ? '금고형 · PIN' : '일반'));
+    const pin = (state.pinmask >> (d - 1)) & 1, allowed = (me.perm >> (d - 1)) & 1, so = sensOpen(d);
+    b.className = 'drawer-btn' + (pin ? ' pin' : '') + (so ? ' open' : '');
+    const label = !gotPong ? '보드 확인 중' : (so ? '열려 있음 · ' + openMin(d) + '분' : (!allowed ? '권한 없음' : (pin ? '금고형 · PIN' : '일반')));
     b.innerHTML = '<span>서랍 ' + d + '</span><small>' + label + '</small>';
     b.disabled = !!state.busy || !allowed || !gotPong;
     b.onclick = () => openDrawer(d, pin);
@@ -745,9 +808,8 @@ function fmtT(t) { if (!t || t < 1600000000) return '--:--'; const d = new Date(
 function renderLog(list) {
   if (!list.length) { $('logList').textContent = '기록 없음'; return; }
   $('logList').innerHTML = list.slice().reverse().map(l => {
-    const deny = l.r.startsWith('deny');
-    const what = l.d > 0 ? '서랍 ' + l.d : '';
-    return '<div class="' + (deny ? 'deny' : '') + '">' + fmtT(l.t) + ' · ' + l.by + ' · ' + what + ' · ' + (deny ? '거절(' + (DENY_MSG[l.r.slice(5)] || l.r.slice(5)) + ')' : l.r === 'ok' ? '열림' : l.r) + '</div>';
+    const w = logWhat(l);
+    return '<div class="' + w.cls + '">' + fmtT(l.t) + ' · ' + l.by + (l.d > 0 ? ' · 서랍 ' + l.d : '') + ' · ' + w.txt + '</div>';
   }).join('');
 }
 
