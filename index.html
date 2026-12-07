@@ -132,7 +132,7 @@ input[type=text],input[type=password]{width:100%;padding:10px;border:1px solid v
 .cab>.face.inner{background:linear-gradient(180deg,#B9A289,#A48C72);border:1px solid rgba(90,60,30,.25)}
 .dr{position:absolute;transform-style:preserve-3d;transition:transform .6s cubic-bezier(.2,.9,.3,1)}
 .dr.open{transform:translateZ(140px)}
-.dr.closing{transition:transform .75s ease-in}
+.dr.closing{transition:transform .5s ease-in-out}
 .dr .bd,.dr .fp{position:absolute;left:0;top:0;transform-style:preserve-3d}
 .dr .face{background:#EADCC6;border:1px solid rgba(120,90,60,.3);transition:border-color .3s,background .3s}
 .dr .bd>.face.top{display:none}
@@ -979,7 +979,7 @@ const shown = [0, 0, 0], pending = [0, 0, 0];   // shown: 화면에서 열려 �
 function animClose(i) {
   animTimers[i].forEach(clearTimeout); animTimers[i] = [];
   shown[i] = 0; animSet(i, 'closing'); setCap();
-  animTimers[i].push(setTimeout(() => { animSet(i, null); }, 800));
+  animTimers[i].push(setTimeout(() => { animSet(i, null); }, 550));
 }
 function animOpen(idx) {   // idx: 칸 번호-1 배열. 순서대로 STAGGER_MS 시차로 열리고, 마지막 칸 통전이 끝날 때 같이 닫힘 (센서가 열림인 칸은 남음)
   if (!$('cab')) return;
