@@ -465,7 +465,7 @@ function saveNtfy() { send({ op: 'setntfy', topic: ($('ntfyTopic').value || '').
 function onState(s) {
   if ($('ntfyTopic') && document.activeElement !== $('ntfyTopic')) $('ntfyTopic').value = s.ntfy || '';
   state = s; stateAt = Date.now();
-  renderGrid(); renderPresets(); renderModes(); renderPush(); renderSens();
+  renderGrid(); renderPresets(); renderModes(); renderPush(); renderSens(); syncSensAnim();
   if (s.busy) $('connTxt').textContent = '작동 중'; else if (client && client.connected && gotPong) $('connTxt').textContent = '연결됨';
 }
 
@@ -973,14 +973,31 @@ function setCap() {
   c.textContent = open.length ? ('서랍 ' + open.join(' · ') + ' 열림') : '버튼을 누르면 그 칸이 열립니다';
   c.classList.toggle('on', open.length > 0);
 }
-function animOpen(idx) {   // idx: 칸 번호-1 배열. 순서대로 STAGGER_MS 시차로 열리고, 마지막 칸 통전이 끝날 때 같이 닫힘
+// 서랍 센서 연동 (12/7 사용자 요청): 감시 켠 칸은 열림 시간이 지나도 센서가 "닫힘"을 알려 줄 때까지 화면에서 열린 채로 둠.
+//  손으로 연 칸도 센서가 열림이면 화면에서 열림. 감시 끈 칸은 이전처럼 열림 시간 뒤 닫힘
+const shown = [0, 0, 0], pending = [0, 0, 0];   // shown: 화면에서 열려 있음, pending: 버튼으로 연 뒤 열림 시간 안
+function animClose(i) {
+  animTimers[i].forEach(clearTimeout); animTimers[i] = [];
+  shown[i] = 0; animSet(i, 'closing'); setCap();
+  animTimers[i].push(setTimeout(() => { animSet(i, null); }, 800));
+}
+function animOpen(idx) {   // idx: 칸 번호-1 배열. 순서대로 STAGGER_MS 시차로 열리고, 마지막 칸 통전이 끝날 때 같이 닫힘 (센서가 열림인 칸은 남음)
   if (!$('cab')) return;
-  const hold = (state.pulse || 3000) + STAGGER_MS * (idx.length - 1);
+  const hold = (state.pulse || 2000) + STAGGER_MS * (idx.length - 1);
   idx.forEach((i, k) => {
-    animTimers[i].forEach(clearTimeout); animTimers[i] = [];
-    animTimers[i].push(setTimeout(() => { animSet(i, 'open'); setCap(); }, k * STAGGER_MS));
-    animTimers[i].push(setTimeout(() => { animSet(i, 'closing'); setCap(); animTimers[i].push(setTimeout(() => { animSet(i, null); }, 800)); }, hold));
+    animTimers[i].forEach(clearTimeout); animTimers[i] = []; pending[i] = 1;
+    animTimers[i].push(setTimeout(() => { shown[i] = 1; animSet(i, 'open'); setCap(); }, k * STAGGER_MS));
+    animTimers[i].push(setTimeout(() => { pending[i] = 0; if (!sensOpen(i + 1)) animClose(i); }, hold));
   });
+}
+function syncSensAnim() {   // 상태가 올 때마다: 센서 열림·닫힘을 화면 서랍에 반영
+  if (!$('cab')) return;
+  for (let i = 0; i < N; i++) {
+    if (pending[i]) continue;
+    const o = sensOpen(i + 1);
+    if (o && !shown[i]) { animTimers[i].forEach(clearTimeout); animTimers[i] = []; shown[i] = 1; animSet(i, 'open'); setCap(); }
+    else if (!o && shown[i]) animClose(i);
+  }
 }
 function renderWho() {   // 오른쪽 패널 아래: 지금 이 화면의 사용자와 열 수 있는 칸 (전시 때 옆에서 봐도 누구 화면인지 알게)
   const w = $('animWho'); if (!w) return;
